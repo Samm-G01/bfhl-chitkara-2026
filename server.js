@@ -51,22 +51,43 @@ function calculateLCM(arr) {
 }
 
 async function getAIResponse(question) {
+    if (!GEMINI_API_KEY) {
+        throw new Error('GEMINI_API_KEY not configured');
+    }
+    
     try {
-        const response = await axios.post(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${GEMINI_API_KEY}`,
-            {
-                contents: [{
-                    parts: [{
-                        text: `Answer this question with a single word or very short phrase (maximum 2-3 words): ${question}`
-                    }]
-                }]
-            }
-        );
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
         
-        const answer = response.data.candidates[0].content.parts[0].text.trim();
-        return answer.split('\n')[0].split('.')[0].trim();
+        const response = await axios.post(url, {
+            contents: [{
+                parts: [{
+                    text: `Answer this question with ONLY a single word or very short phrase (maximum 2-3 words). Do not add any explanation or extra text: ${question}`
+                }]
+            }],
+            generationConfig: {
+                temperature: 0.1,
+                maxOutputTokens: 20
+            }
+        });
+        
+        if (response.data && response.data.candidates && response.data.candidates[0]) {
+            const text = response.data.candidates[0].content.parts[0].text;
+            const answer = text.trim().split('\n')[0].replace(/[.*]/g, '').trim();
+            return answer;
+        }
+        
+        throw new Error('Invalid response from AI');
+        
     } catch (error) {
-        console.error('AI API Error:', error.message);
+        console.error('Gemini API Error:', error.response?.data || error.message);
+        
+        if (error.response?.status === 400) {
+            throw new Error('Invalid API key or request');
+        }
+        if (error.response?.status === 403) {
+            throw new Error('API key authentication failed');
+        }
+        
         throw new Error('AI service unavailable');
     }
 }
@@ -209,4 +230,5 @@ app.use((req, res) => {
 
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+    console.log(`Gemini API Key loaded: ${GEMINI_API_KEY ? 'Yes' : 'No'}`);
 });
